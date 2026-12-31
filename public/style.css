@@ -1,0 +1,109 @@
+/* Hallmark · v2.0.0 · genre: atmospheric · theme: custom · idea: "the missing chip falls with you, from the night sky to its place on the board" · vibe: "pixel night, one long fall, lights on" · paper: oklch(12% 0.03 285) · accent: oklch(51% 0.27 290), sampled from the portrait · posture: drenched, the whole page is one pixel world · display: Pixelify Sans · body: Rethink Sans · axes: dark/pixel/chromatic-violet · hero: Sky, the portrait is the moon · nav: brand marks and a skip link · footer: one line of links · job: write an email · signature: the chip that falls the length of the page */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R3 V5 · weakest: R, many scenes; one falling object ties them together */
+/* Hallmark · waive 59 · canvas scenery between boxes · sections are spaced by painted scenes a full screen tall, which the linter cannot see */
+/* Hallmark · waive 77 · each box sits in a painted scene · the canvas behind every box carries the mass, not the box itself */
+/* Hallmark · waive 79 · skyline rises at the fold · the space under the hero button is where the painted city appears */
+@font-face { font-family: "Pixelify Sans"; src: url("pixelify-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Rethink Sans"; src: url("rethink-sans.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+
+:root {
+  --color-paper: oklch(12% 0.03 285);
+  --color-ink: oklch(95% 0.02 300);
+  --color-muted: oklch(80% 0.05 300);
+  --color-accent: oklch(51% 0.27 290);
+  --color-accent-2: oklch(45% 0.25 290);
+  --color-accent-ink: oklch(97% 0.015 300);
+  --color-sweep: oklch(97% 0.015 300 / 0.55);
+  --color-lamp: oklch(82% 0.14 70);
+  --font-display: "Pixelify Sans", ui-monospace, monospace;
+  --font-body: "Rethink Sans", system-ui, sans-serif;
+  --space-sm: 0.75rem;
+  --space-md: 1.5rem;
+  --space-lg: 2.5rem;
+  --gutter: max(clamp(1rem, 5vw, 5rem), (100% - 76rem) / 2);
+  --px: 4px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html, body { overflow-x: clip; overscroll-behavior-y: none; }
+html { background: var(--color-paper); color: var(--color-ink); font: 400 1.1875rem/1.5 var(--font-body); -webkit-text-size-adjust: 100%; scrollbar-color: var(--color-accent) var(--color-paper); }
+::selection { background: var(--color-accent); color: var(--color-accent-ink); }
+canvas { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100lvh; image-rendering: pixelated; }
+.fx { z-index: 3; pointer-events: none; }
+h1, h2 { font-family: var(--font-display); font-weight: 600; font-variant-ligatures: none; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+h1 { font-size: min(9.2vw, 21svh, 8.5rem); line-height: 0.88; text-shadow: calc(2 * var(--px)) calc(2 * var(--px)) var(--color-accent); }
+h2 { font-size: clamp(2.5rem, 4.2vw, 4rem); line-height: 1; }
+p { max-width: 42ch; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
+a:hover { color: var(--color-lamp); }
+a:active { color: var(--color-muted); }
+a:focus-visible { outline: var(--px) solid var(--color-lamp); outline-offset: var(--px); }
+
+section { display: flex; flex-direction: column; align-items: start; gap: var(--space-md); padding: var(--space-lg) var(--gutter); }
+header { position: absolute; inset: var(--space-sm) 0 auto; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--gutter); }
+header nav { display: flex; margin-left: calc(-1 * var(--space-sm)); }
+header nav a, footer a { transition: transform 0.12s steps(3); }
+header nav a { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+header > a { padding-block: var(--space-sm); white-space: nowrap; }
+.icons { display: none; }
+svg { width: 1.375rem; height: 1.375rem; fill: currentColor; }
+
+/* Stepped corners: four offset shadows draw a pixel frame without cutting the box. */
+.box { display: grid; justify-items: start; gap: var(--space-md); width: min(100%, 31rem); padding: var(--space-md); background: var(--color-paper); box-shadow: 0 calc(-1 * var(--px)) var(--color-accent), 0 var(--px) var(--color-accent), calc(-1 * var(--px)) 0 var(--color-accent), var(--px) 0 var(--color-accent); }
+.btn { display: inline-flex; align-items: center; min-height: 2.6rem; padding-inline: var(--space-md); background: var(--color-accent); color: var(--color-accent-ink); font: 500 1.375rem/1 var(--font-display); text-decoration: none; white-space: nowrap; box-shadow: 0 calc(-1 * var(--px)) var(--color-accent), 0 var(--px) var(--color-accent-2), calc(-1 * var(--px)) 0 var(--color-accent), var(--px) 0 var(--color-accent); }
+.btn { position: relative; touch-action: manipulation; }
+.btn:active { color: var(--color-accent-ink); transform: translateY(var(--px)); }
+
+/* On hover the button becomes a chip: pins snap out of both edges and a light sweeps across. */
+.btn::before, .btn::after { content: ""; position: absolute; pointer-events: none; }
+.btn::before {
+  inset: calc(-4 * var(--px)) var(--space-sm);
+  background:
+    linear-gradient(90deg, transparent 25%, var(--color-lamp) 25% 75%, transparent 75%) left top / 16px calc(3 * var(--px)) round no-repeat,
+    linear-gradient(90deg, transparent 25%, var(--color-lamp) 25% 75%, transparent 75%) left bottom / 16px calc(3 * var(--px)) round no-repeat;
+  opacity: 0; transform: scaleY(0.7); transition: transform 0.16s steps(3), opacity 0.05s linear;
+}
+.btn::after { inset: 0; background: linear-gradient(105deg, transparent 44%, var(--color-sweep) 44% 50%, transparent 50% 53%, var(--color-sweep) 53% 55%, transparent 55%) 130% 0 / 300% 100% no-repeat; }
+.btn:focus-visible::before { opacity: 1; transform: none; }
+@media (hover: hover) {
+  .btn:hover { color: var(--color-accent-ink); }
+  .btn:hover::before { opacity: 1; transform: none; }
+  .btn:hover::after { animation: sweep 0.6s steps(16) both; }
+  header nav a:hover, footer a:hover { background: var(--color-accent); color: var(--color-accent-ink); transform: translateY(calc(-1 * var(--px))); box-shadow: 0 var(--px) var(--color-lamp); }
+}
+@keyframes sweep { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+.zap { animation: zap 0.42s steps(1) both; }
+@keyframes zap { 0%, 50% { filter: invert(1) hue-rotate(180deg); } 25%, 75% { filter: brightness(1.7); } 100% { filter: none; } }
+
+#sky { min-height: 100svh; justify-content: center; }
+#sky p { max-width: 24ch; font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; }
+noscript img { width: min(100%, 24rem); height: auto; }
+footer { padding: var(--space-md) var(--gutter); background: var(--color-paper); color: var(--color-ink); }
+footer nav { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); }
+footer a { display: inline-flex; align-items: center; padding-inline: var(--space-sm); margin-inline: calc(-1 * var(--space-sm)); gap: var(--space-sm); min-height: 2.75rem; }
+
+/* Room for the scenery. Only with script, so the page stays short without it. */
+.js footer { background: none; }
+.js #city { min-height: 190svh; padding-top: 60svh; }
+.js #dig { min-height: 170svh; padding-top: 75svh; }
+.js #lab { min-height: 170svh; padding-top: 60svh; }
+.js #board { min-height: 235svh; padding-top: 40svh; }
+.js #end { min-height: 100svh; justify-content: center; }
+
+@media (min-width: 60rem) {
+  .js .box { width: min(38vw, 31rem); }
+  .js .right { align-self: end; }
+}
+@media (max-width: 26rem) { header { font-size: 0.875rem; } header nav a { width: 2rem; } }
+@media (max-width: 59.99rem) {
+  h1 { font-size: min(16.5vw, 16svh); text-shadow: var(--px) var(--px) var(--color-accent); }
+  .js #sky { justify-content: start; padding-top: 12svh; }
+  .js #lab { padding-top: 40svh; min-height: 190svh; }
+  .js #end { justify-content: end; min-height: 110svh; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  .btn::before, header nav a, footer a { transition: none; }
+  .btn:active, header nav a:hover, footer a:hover { transform: none; }
+  .btn:hover::after, .zap { animation: none; }
+}
