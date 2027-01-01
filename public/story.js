@@ -1,10 +1,10 @@
 // The pixel world behind the page. Scenery is drawn in blocks of P css pixels, on two small canvases the browser
-// enlarges. The portraits are ordinary images between them, so they stay sharp and are never redrawn.
+// enlarges. The portraits lie in the page between them, so the browser scrolls them itself and they stay sharp.
 // Main-layer positions come from the sections' real offsets, so scenery and text stay together.
 import * as heroes from './heroes.js';
 
 const R = 2; // canvas pixels per block: the characters stand on half blocks
-const view = document.querySelector('.view'), [far, near] = view.querySelectorAll('canvas');
+const [view, over] = document.querySelectorAll('.view'), far = view.firstChild, near = over.firstChild;
 const behind = far.getContext('2d', { alpha: false }), front = near.getContext('2d');
 let cx = behind;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,6 +17,7 @@ const C = {
 };
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
+const snap = v => Math.round(v * R) / R;
 const ease = t => t * t * (3 - 2 * t);
 const random = seed => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -25,11 +26,13 @@ const random = seed => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const painter = g => (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const fresh = [];
 const layer = (w, h, paint) => {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   const g = c.getContext('2d');
   paint(painter(g), g, c.width, c.height);
+  fresh.push(c);
   return c;
 };
 const sprite = (rows, colours) => layer(Math.max(...rows.map(r => r.length)), rows.length, r =>
@@ -83,13 +86,10 @@ const RELICS = [
 ];
 
 const load = src => new Promise(done => { const i = new Image(); i.onload = () => i.decode().then(() => done(i), () => done(i)); i.onerror = () => done(null); i.src = src; });
-const photos = Promise.all([load('portrait-open.webp'), load('portrait-placed.webp')]).then(all => all.map(i => {
-  if (i) { i.alt = ''; near.before(i); }
-  return i;
-}));
+const photos = Promise.all([load('portrait-open.webp'), load('portrait-placed.webp')]);
 
 const S = 1.5; // character scale
-let P, W, H, Y, wide, T, w, tick = 0, look = 0, seen = [0, 0];
+let P, W, H, Y, wide, T, w, tick = 0, time = 0, look = 0, seen = [0, 0];
 
 function skyline(seed, tallest, body, edge, lamps) {
   const rnd = random(seed), width = W + 24, lit = [], roofs = [];
@@ -108,7 +108,8 @@ function skyline(seed, tallest, body, edge, lamps) {
       x += bw + (rnd() > .7 ? 2 : 0);
     }
   });
-  for (let i = 0; i < 5; i++) lit.push(layer(width, tallest, r => wins.forEach(([x, y, c, k]) => k === i && r(x, y, 2, 3, c))));
+  // One finished picture for each step of the lights coming on.
+  for (let i = 0; i < 6; i++) lit.push(layer(width, tallest, (r, g) => { g.drawImage(base, 0, 0); wins.forEach(([x, y, c, k]) => k < i && r(x, y, 2, 3, c)); }));
   return { base, lit, roofs };
 }
 
@@ -166,14 +167,25 @@ async function build() {
   }) }));
 
   const M = w.M = Math.round(wide ? Math.min(W * .4, H * .64) : Math.min(W * .74, H * .36));
-  w.moon = open; w.face = placed;
-  for (const i of [open, placed]) if (i) i.style.width = i.style.height = M * P + 'px';
-  w.halo = layer(M * 1.34, M * 1.34, (_, g, size) => {
+  // Drawn once, at the exact size of the screen's pixels, and placed in page coordinates.
+  const dpr = Math.min(devicePixelRatio, 3);
+  const portrait = (img, [x, y], halo) => {
+    const el = document.createElement('div'), c = layer(M * P * dpr, M * P * dpr, (_, g, size) => { if (img) { g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, size, size); } });
+    el.className = 'portrait';
+    el.style.cssText = `left: ${snap(x - M / 2) * P}px; top: ${snap(y - M / 2) * P}px; width: ${M * P}px; height: ${M * P}px`;
+    if (halo) el.append(halo);
+    el.append(c); over.before(el);
+    return el;
+  };
+  document.querySelectorAll('.portrait').forEach(e => e.remove());
+  const halo = layer(M * 1.34, M * 1.34, (_, g, size) => {
     g.fillStyle = C.violet;
     for (const [R, a] of [[1.32, .1], [1.18, .16], [1.07, .25]]) { g.globalAlpha = a; g.beginPath(); g.arc(size / 2, size / 2, M / 2 * R, 0, 7); g.fill(); }
   });
   w.moonAt = wide ? [W * .74, H * .47] : [W * .5, H * .74];
   w.faceAt = [wide ? W * .72 : W * .5, T.end + H * (wide ? .5 : .3)];
+  halo.className = 'halo';
+  w.moon = portrait(open, w.moonAt, halo); w.face = portrait(placed, w.faceAt);
 
   w.city = [
     { s: .45, ...skyline(11, H * 1.2, '#2a1560', '#3d2085', [C.lilac, '#8a5cf0']) },
@@ -185,6 +197,10 @@ async function build() {
   const [row] = w.city, roof = Math.min(...row.roofs.map(q => q[1]));
   if (!wide) row.s = clamp((w.moonAt[1] + M * .42 - H + row.base.height - roof) / (G - H), row.s, .68);
 
+  const sag = x => 12 - ((x / W - .5) ** 2) * 46;
+  w.sag = sag;
+  w.wires = layer(W, 28, r => { for (let k = 0; k < 3; k++) for (let x = 0; x < W; x++) r(x, k * 7 + sag(x), 1, 1, C.n0); });
+
   // Thor takes the free rooftop nearest his side of the middle row.
   const spot = W * (wide ? .3 : .22) + 12;
   w.thor = w.city[1].roofs.filter(q => q[2] > 17 && q[0] > 20 && q[1] > 34).sort((a, b) => Math.abs(a[0] - spot) - Math.abs(b[0] - spot))[0];
@@ -193,7 +209,12 @@ async function build() {
   w.F = { x: Math.round(W * .5), y: Math.round(B + H * (wide ? 1.35 : 1.5)) };
   w.dust = Array.from({ length: 70 }, () => [rnd() * W, rnd() * H, .4 + rnd() * 1.3]);
   w.land = w.F.y - H * .45;
-  w.path = [[0, wide ? .47 : .86], [T.city + H * .4, .6], [G - H * .45, .5], [G + H * .6, wide ? .46 : .5], [T.lab + H * .5, wide ? .47 : .5], [T.lab + H * (wide ? .8 : .95), wide ? .47 : .89], [w.land - H * .4, .5]];
+  // The dead boards sit low enough for Hulk to jump clear of the text box, and on phones the chip swings round him.
+  const box = document.querySelector('#dig .box').getBoundingClientRect(), pile = 65, leap = 45;
+  const ly = Math.round(wide ? H * 1.02 : Math.max(H * 1.6, (box.bottom + scrollY) / P - G + leap + pile + 12));
+  w.hulk = [Math.round(W * .03 + 46), ly - pile];
+  const meet = G + w.hulk[1] - 14 - H * .45;
+  w.path = [[0, wide ? .47 : .86], [T.city + H * .4, .6], [G - H * .45, .5], ...(wide ? [[G + H * .6, .46]] : [[meet - H * .2, .82], [meet + H * .25, .82]]), [T.lab + H * .5, wide ? .47 : .5], [T.lab + H * (wide ? .8 : .95), wide ? .47 : .89], [w.land - H * .4, .5]];
 
   const deep = B - G;
   w.back = layer(W + 24, deep + Y, (r, g, bw, bh) => {
@@ -222,7 +243,7 @@ async function build() {
     g.clearRect(Math.round(W * .5 - hole), 0, hole * 2, 16);
     for (let i = 0; i < 7; i++) for (const s of [-1, 1]) r(W * .5 + s * hole - 3, 2 + i * 2, 3 + rnd() * 4, 2, '#3b2380');
     for (const f of [.05, .11, .9, .96]) for (let y = 14; y < deep; y++) r(W * f + Math.sin(y / 31 + f * 40) * 3, y, 1, 1, C.v2);
-    const ly = H * (wide ? 1.02 : 1.6), lw = W * (wide ? .36 : .8);
+    const lw = W * (wide ? .36 : .8);
     for (let i = 0; i < 12; i++) r(0, ly + i, lw - i * i * .35 - rnd() * 3, 1, i < 2 ? C.v2 : C.n3);
     for (let row = 0; row < 4; row++) for (let k = 0; k < 3 - row * .7; k++) deadBoard(r, W * .03 + row * 9 + k * 37 + rnd() * 5, ly - 17 - row * 16, rnd);
     // Alternate sides, skipping any spot taken by the boards, the workshop or a text box.
@@ -235,7 +256,6 @@ async function build() {
       if (k === 3) w.loki = { x: Math.round(cx0 + c.width / 2), y: y + c.height, c }; else g.drawImage(c, Math.round(cx0), y);
       y += 34; k++; break;
     }
-    w.hulk = [Math.round(W * .03 + 46), ly - 65];
     room(r, w.room.x, w.room.y, roomW);
     g.drawImage(MAKER, Math.round(w.room.x + roomW * .5 - 14), w.room.y + 34);
   });
@@ -274,14 +294,14 @@ async function build() {
     w.parts.push(p);
   }
   w.parts.sort((a, b) => a.y - b.y);
+  for (const c of fresh.splice(0)) behind.drawImage(c, 0, 0); // first use is slow on phones, so get it over with here
   draw(); // background tabs get no animation frames
   wake();
 }
 
 function draw() {
-  const still = reduce.matches, cam = Math.max(0, scrollY / P), t = still ? 0 : tick, { G, B, F } = w;
+  const still = reduce.matches, cam = Math.max(0, scrollY / P), t = still ? 0 : tick, m = still ? 0 : time, { G, B, F } = w;
   const speed = s => still ? 1 : s, drift = s => still ? 0 : look * 10 * s;
-  const snap = v => Math.round(v * R) / R;
   // Rows of canvas above the top of the window: behind the iPhone's clock, and where the page ends.
   const up = snap(cam - clamp(cam - w.lift, 0, w.last));
   for (const g of [behind, front]) g.setTransform(R, 0, 0, R, 0, up * R);
@@ -289,12 +309,6 @@ function draw() {
   const img = (c, x, y) => cx.drawImage(c, snap(x), snap(y));
   // Characters are placed by their feet: x is the column `mid` of the drawing, y the ground they stand on.
   const stand = (c, x, y, mid = c.width / 2) => cx.drawImage(c, snap(x - mid * S), snap(y - (c.height - 1) * S), c.width * S, c.height * S);
-  const photo = (i, x, y, alpha = 1) => {
-    if (!i) return;
-    const seen = y < Y && y + w.M > -up;
-    i.style.visibility = seen ? 'visible' : 'hidden';
-    if (seen) { i.style.transform = `translate3d(${snap(x) * P}px, ${(snap(y) + up) * P}px, 0)`; i.style.opacity = alpha; }
-  };
   const ground = G - cam, edge = B - cam;
   const inside = (top, bottom, paint) => {
     if (bottom <= -up || top >= Y) return;
@@ -303,26 +317,24 @@ function draw() {
 
   front.clearRect(0, -up, W, Y);
   cx = behind;
-  if (ground <= -up && w.moon) w.moon.style.visibility = 'hidden';
+  // On wide screens the moon sinks slower than the page. Phones let the browser scroll it, which never stutters.
+  if (wide && !still) w.moon.style.transform = `translate3d(${drift(.15) * P}px, ${Math.min(cam, G) * .7 * P}px, 0)`;
+  else w.moon.style.transform = '';
   if (ground > -up) {
     img(w.sky, 0, -w.lift - (still ? 0 : clamp(cam / G) * H * .4));
     for (const [x, y, s, k] of w.stars) if ((t + k) % 40 > 3) r(x + drift(.1), y - cam * speed(.1), s, s, k > 30 ? C.lilac : C.pale);
-    w.clouds.forEach((c, i) => img(c.c, (c.x + t * .12 * (1 + i % 3)) % (W + 80) - 75 + drift(.3), c.y - cam * speed(.38 + i % 3 * .08)));
-    const [mx, my] = w.moonAt, y = my - cam * speed(.3);
+    w.clouds.forEach((c, i) => img(c.c, (c.x + m * .12 * (1 + i % 3)) % (W + 80) - 75 + drift(.3), c.y - cam * speed(.38 + i % 3 * .08)));
     const fly = still ? .2 : (cam / H - .12) / 1.05;
     if (fly > 0 && fly < 1) {
-      const x = mix(-20, W + 6, fly), y = still ? T.city + H * .12 - cam : mix(H * .8, H * .1, fly) + Math.sin(t / 6) * 2;
+      const x = mix(-20, W + 6, fly), y = still ? T.city + H * .12 - cam : mix(H * .8, H * .1, fly) + Math.sin(m / 6) * 2;
       for (let i = 0; i < 9; i++) for (const f of [3, 6]) r(x + (f - i * .9) * S + (i + t) % 2, y + (16 + i * 2) * S, 3, 3, i < 3 ? '#d9fbff' : i < 6 ? C.amber : '#b04a86');
       stand(IRON, x + 5.5 * S, y + 16 * S);
     }
-    img(w.halo, mx - w.halo.width / 2, y - w.halo.height / 2);
-    photo(w.moon, mx - w.M / 2 + drift(.15), y - w.M / 2);
     cx = front;
     const glow = clamp((cam - H * .35) / (G - H * 1.2)) * 6;
     for (const c of w.city) {
       const top = H + (G - H - cam) * speed(c.s) - c.base.height, x = -12 + drift(c.s);
-      img(c.base, x, top);
-      c.lit.forEach((l, i) => (still || glow > i) && img(l, x, top));
+      img(c.lit[still ? 5 : Math.min(5, Math.ceil(glow))], x, top);
       if (c === w.city[1] && w.thor) {
         const tx = x + w.thor[0], ty = top + w.thor[1] - 16 * S;
         if (t % 45 < 5 && !still) { let bx = tx + 7 * S; for (let y = ty - 2; y > Math.max(-4, ty - 90); y -= 4) { r(bx, y - 3, 3, 5, t % 2 ? C.pale : '#9fd8ff'); bx += (y * 7 + t) % 5 - 2; } r(tx + 5 * S - 2, ty - 3, 13, 11, '#9fd8ff'); }
@@ -331,12 +343,12 @@ function draw() {
     }
     // Power lines and birds, closest to the viewer.
     const line = H * .75 + (G - H * 1.35 - cam) * speed(1.35);
-    if (line > -40 - up && line < H + 40) for (let k = 0; k < 3; k++) {
-      for (let x = 0; x < W; x++) r(x, line + k * 7 + ((x / W - .5) ** 2) * -46 + 12, 1, 1, C.n0);
-      const bx = W * (.2 + k * .27), by = line + k * 7 + ((bx / W - .5) ** 2) * -46 + 12;
+    if (line > -40 - up && line < Y + 40) for (let k = 0; k < 3; k++) {
+      if (!k) img(w.wires, 0, line);
+      const bx = W * (.2 + k * .27), by = line + k * 7 + w.sag(bx);
       if (k === 1) {
-        const sx = W * (wide ? .34 : .74), sy = line + 7 + ((sx / W - .5) ** 2) * -46 + 12, drop = 16 + Math.sin(t / 9) * 5, sway = Math.sin(t / 7) * 2;
-        for (let i = 0; i < drop; i++) r(sx + sway * i / drop, sy + i, 1, 1, C.pale);
+        const sx = W * (wide ? .34 : .74), sy = line + 7 + w.sag(sx), drop = 16 + Math.sin(m / 9) * 5, sway = Math.sin(m / 7) * 2;
+        for (let i = 0; i < 4; i++) r(sx + sway * i / 4, sy + drop * i / 4, 1, drop / 4 + 1, C.pale);
         stand(SPIDER, sx + sway, sy + drop + 17 * S);
       }
       r(bx, by - 4, 4, 3, C.n0); r(bx + 3, by - 5, 2, 2, C.n0); r(bx - 2, by - 2, 2, 1, C.n0);
@@ -349,8 +361,8 @@ function draw() {
     img(w.mid, -12 + drift(.6), (ground + up) * speed(.75) - up);
     img(w.front, -12, ground);
     img(w.under, 0, ground);
-    for (const [x, y, s] of w.dust) r(x + Math.sin(t / 20 + y) * 3, (((y * Y / H - cam * speed(s) + t * .15) % Y) + Y) % Y - up, s > 1.3 ? 2 : 1, s > 1.3 ? 2 : 1, s > 1 ? C.v2 : '#3a2380');
-    const jump = Math.abs(Math.sin(t / 5)) * 12;
+    for (const [x, y, s] of w.dust) r(x + Math.sin(m / 20 + y) * 3, (((y * Y / H - cam * speed(s) + m * .15) % Y) + Y) % Y - up, s > 1.3 ? 2 : 1, s > 1.3 ? 2 : 1, s > 1 ? C.v2 : '#3a2380');
+    const jump = Math.abs(Math.sin(m / 5)) * 12;
     stand(HULK, w.hulk[0], ground + w.hulk[1] - jump);
     if (jump < 2.5 && !still) for (const s of [-1, 1]) r(w.hulk[0] + s * 17 - 1, ground + w.hulk[1] - 3 - t % 3, 3, 2, C.pcb2);
     if (w.loki) {
@@ -376,7 +388,7 @@ function draw() {
   const fy = F.y - cam;
   // Once the ring has left the screen there is nothing to clip and nothing to draw.
   const all = power > W + H * 2.5, [ax, ay] = w.faceAt;
-  photo(w.face, ax - w.M / 2, ay - cam - w.M / 2, mix(.35, 1, clamp((power - Math.hypot(ax - F.x, ay - F.y)) / w.M + .5)));
+  w.face.style.opacity = mix(.35, 1, clamp((power - Math.hypot(ax - F.x, ay - F.y)) / w.M + .5));
   if (edge < Y) {
     cx = behind;
     if (!all) img(w.dim, 0, edge);
@@ -396,7 +408,8 @@ function draw() {
       const on = Math.hypot(p.x - F.x, p.y - F.y) < power;
       const ox = still ? 0 : (p.x + p.w / 2 - W / 2) / W * p.z * 1.1 + look * p.z * .8, oy = still ? -p.z / 2 : (y - H * .5) / H * p.z * 1.8;
       r(p.x - 2, y + 2, p.w + 4, p.h - 4, on ? C.amber : '#4a3020');
-      for (let i = 0; i < p.z; i++) r(p.x + ox * i / p.z, y + oy * i / p.z, p.w, p.h, on ? C.v1 : '#0b0622');
+      const deep = Math.ceil(Math.max(Math.abs(ox), Math.abs(oy)));
+      for (let i = 0; i < deep; i++) r(p.x + ox * i / deep, y + oy * i / deep, p.w, p.h, on ? C.v1 : '#0b0622');
       r(p.x + ox, y + oy, p.w, p.h, on ? C.v2 : '#2a1970'); r(p.x + ox, y + oy, p.w, 1, on ? C.lilac : C.v1);
       if (p.doom) stand(t % 30 > 3 || still ? DOOM : DOOM_BLINK, p.x + ox + p.w / 2 - 2, y + oy + 6);
       if (p.led) r(p.x + ox + p.w - 4, y + oy + p.h - 4, 2, 2, on ? (t + p.x) % 24 > 3 ? C.amber : C.v2 : C.n0);
@@ -413,7 +426,7 @@ function draw() {
   if (!down) {
     const k = w.path.findIndex(([c]) => c > cam), a = w.path[k - 1], b = w.path[k];
     x = W * (b ? mix(a[1], b[1], ease((cam - a[0]) / (b[0] - a[0]))) : .5);
-    x += Math.sin(t / 9 + cam / 40) * 4 * clamp((w.land - cam) / H - .3);
+    x += Math.sin(m / 9 + cam / 40) * 4 * clamp((w.land - cam) / H - .3);
     y = mix(H * (wide ? .12 : .5), H * .45, ease(clamp(cam / (H * .8))));
     for (let i = 0; i < 12; i++) r(x - 1 + Math.sin(i * 2.4 + t * .7) * (9 - i * .6), y - 17 - i * 5, i < 4 ? 3 : 2, i < 6 ? 4 : 2, i < 3 ? C.pale : i < 7 ? C.lilac : C.v2);
   }
@@ -424,8 +437,9 @@ function draw() {
 let frame = 0, until = 0, last = 0;
 function loop(now) {
   frame = 0;
-  tick = Math.floor(now / 80);
-  if (scrollY !== seen[0] || look !== seen[1] || now - last > 80) { draw(); last = now; seen = [scrollY, look]; }
+  time = now / 80; // movement runs on this, blinking on whole ticks
+  tick = Math.floor(time);
+  if (scrollY !== seen[0] || look !== seen[1] || now - last > 30) { draw(); last = now; seen = [scrollY, look]; }
   if (now < until) frame = requestAnimationFrame(loop);
 }
 function wake() {
