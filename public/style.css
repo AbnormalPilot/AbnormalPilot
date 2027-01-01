@@ -28,8 +28,17 @@
 html, body { overflow-x: clip; overscroll-behavior-y: none; }
 html { background: var(--color-paper); color: var(--color-ink); font: 400 1.1875rem/1.5 var(--font-body); -webkit-text-size-adjust: 100%; scrollbar-color: var(--color-accent) var(--color-paper); }
 ::selection { background: var(--color-accent); color: var(--color-accent-ink); }
-canvas { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100lvh; image-rendering: pixelated; }
-.fx { z-index: 3; pointer-events: none; }
+/* Sticky, not fixed: iPhone Safari cuts fixed layers off at its toolbar. vh is the full screen height there. */
+body { position: relative; }
+.stage { position: absolute; inset: 0; z-index: -1; }
+.view { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+/* The iPhone screen continues above and below 100vh, behind the clock and the toolbar. */
+@supports (-webkit-touch-callout: none) { .view { box-sizing: content-box; top: -4rem; padding-bottom: 10rem; } }
+.view > * { position: absolute; top: 0; left: 0; }
+.view img { visibility: hidden; will-change: transform; }
+canvas { image-rendering: pixelated; }
+.fx { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.fx[hidden] { display: none; }
 h1, h2 { font-family: var(--font-display); font-weight: 600; font-variant-ligatures: none; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
 h1 { font-size: min(9.2vw, 21svh, 8.5rem); line-height: 0.88; text-shadow: calc(2 * var(--px)) calc(2 * var(--px)) var(--color-accent); }
 h2 { font-size: clamp(2.5rem, 4.2vw, 4rem); line-height: 1; }
@@ -84,11 +93,11 @@ footer a { display: inline-flex; align-items: center; padding-inline: var(--spac
 
 /* Room for the scenery. Only with script, so the page stays short without it. */
 .js footer { background: none; }
-.js #city { min-height: 190svh; padding-top: 60svh; }
-.js #dig { min-height: 170svh; padding-top: 75svh; }
-.js #lab { min-height: 170svh; padding-top: 60svh; }
-.js #board { min-height: 235svh; padding-top: 40svh; }
-.js #end { min-height: 100svh; justify-content: center; }
+.js #city { min-height: 190vh; padding-top: 60vh; }
+.js #dig { min-height: 170vh; padding-top: 75vh; }
+.js #lab { min-height: 170vh; padding-top: 60vh; }
+.js #board { min-height: 235vh; padding-top: 40vh; }
+.js #end { min-height: 100vh; justify-content: center; }
 
 @media (min-width: 60rem) {
   .js .box { width: min(38vw, 31rem); }
@@ -97,9 +106,9 @@ footer a { display: inline-flex; align-items: center; padding-inline: var(--spac
 @media (max-width: 26rem) { header { font-size: 0.875rem; } header nav a { width: 2rem; } }
 @media (max-width: 59.99rem) {
   h1 { font-size: min(16.5vw, 16svh); text-shadow: var(--px) var(--px) var(--color-accent); }
-  .js #sky { justify-content: start; padding-top: 12svh; }
-  .js #lab { padding-top: 40svh; min-height: 190svh; }
-  .js #end { justify-content: end; min-height: 110svh; }
+  .js #sky { min-height: 100vh; justify-content: start; padding-top: 12svh; }
+  .js #lab { padding-top: 40vh; min-height: 190vh; }
+  .js #end { justify-content: end; min-height: 110vh; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) {

@@ -1,8 +1,12 @@
-// The pixel world behind the page. Scenery is drawn in blocks of P css pixels; only the portraits use every screen pixel.
+// The pixel world behind the page. Scenery is drawn in blocks of P css pixels, on two small canvases the browser
+// enlarges. The portraits are ordinary images between them, so they stay sharp and are never redrawn.
 // Main-layer positions come from the sections' real offsets, so scenery and text stay together.
 import * as heroes from './heroes.js';
 
-const cv = document.querySelector('canvas'), cx = cv.getContext('2d');
+const R = 2; // canvas pixels per block: the characters stand on half blocks
+const view = document.querySelector('.view'), [far, near] = view.querySelectorAll('canvas');
+const behind = far.getContext('2d', { alpha: false }), front = near.getContext('2d');
+let cx = behind;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement;
 root.classList.add('js');
@@ -78,10 +82,14 @@ const RELICS = [
   layer(14, 28, r => { r(9, 0, 3, 5, '#5b4d85'); r(0, 3, 14, 25, '#41319a'); r(0, 3, 14, 1, C.lilac); r(2, 6, 10, 7, '#9fd06a'); r(3, 8, 5, 1, C.n0); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) r(2 + x * 4, 15 + y * 3, 2, 2, C.pale); }),
 ];
 
-const load = src => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = src; });
-const photos = Promise.all([load('portrait-open.webp'), load('portrait-placed.webp')]);
+const load = src => new Promise(done => { const i = new Image(); i.onload = () => i.decode().then(() => done(i), () => done(i)); i.onerror = () => done(null); i.src = src; });
+const photos = Promise.all([load('portrait-open.webp'), load('portrait-placed.webp')]).then(all => all.map(i => {
+  if (i) { i.alt = ''; near.before(i); }
+  return i;
+}));
 
-let P, K, S, W, H, wide, T, w, tick = 0, look = 0, seen = [0, 0];
+const S = 1.5; // character scale
+let P, W, H, Y, wide, T, w, tick = 0, look = 0, seen = [0, 0];
 
 function skyline(seed, tallest, body, edge, lamps) {
   const rnd = random(seed), width = W + 24, lit = [], roofs = [];
@@ -136,19 +144,20 @@ function route(x, y, steps) {
 
 async function build() {
   const [open, placed] = await photos;
-  const vw = cv.clientWidth, vh = cv.clientHeight;
+  const vw = view.clientWidth, full = view.clientHeight, css = getComputedStyle(view), vh = full - parseFloat(css.paddingBottom);
   P = vw < 700 ? 3 : Math.max(3, Math.round(Math.max(vh / 220, vw / 440)));
-  K = P * clamp(Math.round(devicePixelRatio), 1, 3);
-  W = Math.ceil(vw / P); H = Math.ceil(vh / P);
-  S = Math.round(K * 1.5) / K; // character scale, in whole screen pixels
-  cv.width = W * K; cv.height = H * K;
-  cx.scale(K, K); cx.imageSmoothingEnabled = false;
+  W = Math.ceil(vw / P); H = Math.ceil(vh / P); Y = Math.ceil(full / P); // scenes are composed for H and painted down to Y
+  for (const g of [behind, front]) {
+    g.canvas.width = W * R; g.canvas.height = Y * R;
+    g.canvas.style.width = W * P + 'px'; g.canvas.style.height = Y * P + 'px';
+    g.scale(R, R); g.imageSmoothingEnabled = false;
+  }
   wide = vw >= 960;
   T = Object.fromEntries([...document.querySelectorAll('section')].map(s => [s.id, s.offsetTop / P]));
   const end = root.scrollHeight / P, G = T.dig, B = T.board, rnd = random(7);
-  w = { G, B, end, floor: document.querySelector('footer').offsetTop / P };
+  w = { G, B, end, lift: -parseFloat(css.top) / P, last: Math.max(0, root.scrollHeight - full) / P, floor: document.querySelector('footer').offsetTop / P };
 
-  w.sky = dither(W, H * 1.4, [C.n0, C.n1, C.n2, '#2d1668', '#5e2590', '#b04a86', '#ff9a5e']);
+  w.sky = dither(W, H * 1.4 + Y - H, [C.n0, C.n1, C.n2, '#2d1668', '#5e2590', '#b04a86', '#ff9a5e']);
   const text = document.querySelector('#sky p').getBoundingClientRect(), textTop = (text.top + scrollY) / P;
   w.stars = Array.from({ length: W * H / 420 | 0 }, () => [rnd() * W, rnd() * H * .85, rnd() > .85 ? 2 : 1, rnd() * 40 | 0])
     .filter(([x, y]) => x > text.right / P + 4 || y < textTop - 6 || y > textTop + text.height / P + 6);
@@ -157,8 +166,8 @@ async function build() {
   }) }));
 
   const M = w.M = Math.round(wide ? Math.min(W * .4, H * .64) : Math.min(W * .74, H * .36));
-  const face = img => layer(M * K, M * K, (_, g, size) => { if (!img) return; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, size, size); });
-  w.moon = face(open); w.face = face(placed);
+  w.moon = open; w.face = placed;
+  for (const i of [open, placed]) if (i) i.style.width = i.style.height = M * P + 'px';
   w.halo = layer(M * 1.34, M * 1.34, (_, g, size) => {
     g.fillStyle = C.violet;
     for (const [R, a] of [[1.32, .1], [1.18, .16], [1.07, .25]]) { g.globalAlpha = a; g.beginPath(); g.arc(size / 2, size / 2, M / 2 * R, 0, 7); g.fill(); }
@@ -172,6 +181,10 @@ async function build() {
     { s: 1, ...skyline(42, H * .72, C.n1, C.n3, [C.amber, C.amber, C.pale]) },
   ];
 
+  // On narrow screens the portrait sits low, so the far row starts beneath it.
+  const [row] = w.city, roof = Math.min(...row.roofs.map(q => q[1]));
+  if (!wide) row.s = clamp((w.moonAt[1] + M * .42 - H + row.base.height - roof) / (G - H), row.s, .68);
+
   // Thor takes the free rooftop nearest his side of the middle row.
   const spot = W * (wide ? .3 : .22) + 12;
   w.thor = w.city[1].roofs.filter(q => q[2] > 17 && q[0] > 20 && q[1] > 34).sort((a, b) => Math.abs(a[0] - spot) - Math.abs(b[0] - spot))[0];
@@ -183,7 +196,7 @@ async function build() {
   w.path = [[0, wide ? .47 : .86], [T.city + H * .4, .6], [G - H * .45, .5], [G + H * .6, wide ? .46 : .5], [T.lab + H * .5, wide ? .47 : .5], [T.lab + H * (wide ? .8 : .95), wide ? .47 : .89], [w.land - H * .4, .5]];
 
   const deep = B - G;
-  w.back = layer(W + 24, deep + H, (r, g, bw, bh) => {
+  w.back = layer(W + 24, deep + Y, (r, g, bw, bh) => {
     r(0, 0, bw, bh, C.n1);
     for (let y = 0; y < bh; y += 9 + rnd() * 14) r(0, y, bw, 2 + rnd() * 5, rnd() > .5 ? '#110a2e' : '#0a061c');
     for (let i = 0; i < 26; i++) route(rnd() * bw | 0, rnd() * bh | 0, [[0, 1, 20 + rnd() * 50], [rnd() > .5 ? 1 : -1, 1, 8 + rnd() * 20], [0, 1, 20 + rnd() * 60]]).forEach(([x, y]) => r(x, y, 1, 1, '#2f1b70'));
@@ -197,7 +210,7 @@ async function build() {
       if (n() > .6) { r(n() * a * .8, y, 2 + n() * 4, 2, speck); r(ww - n() * b * .8, y, 2 + n() * 4, 2, speck); }
     }
   });
-  w.mid = walls(5, W * .19, '#150c36', '#22135a', '#1c1047', deep + H);
+  w.mid = walls(5, W * .19, '#150c36', '#22135a', '#1c1047', deep + Y);
   w.front = walls(9, W * .08, C.n3, C.v1, '#2c1a66', deep);
 
   // Street, dead boards and workshop sit on the main layer.
@@ -261,25 +274,38 @@ async function build() {
     w.parts.push(p);
   }
   w.parts.sort((a, b) => a.y - b.y);
+  draw(); // background tabs get no animation frames
   wake();
 }
 
 function draw() {
-  const still = reduce.matches, cam = scrollY / P, r = painter(cx), t = still ? 0 : tick, { G, B, F } = w;
+  const still = reduce.matches, cam = Math.max(0, scrollY / P), t = still ? 0 : tick, { G, B, F } = w;
   const speed = s => still ? 1 : s, drift = s => still ? 0 : look * 10 * s;
-  const img = (c, x, y) => cx.drawImage(c, Math.round(x), Math.round(y));
+  const snap = v => Math.round(v * R) / R;
+  // Rows of canvas above the top of the window: behind the iPhone's clock, and where the page ends.
+  const up = snap(cam - clamp(cam - w.lift, 0, w.last));
+  for (const g of [behind, front]) g.setTransform(R, 0, 0, R, 0, up * R);
+  const r = (x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(snap(x), snap(y), Math.round(w), Math.round(h)); };
+  const img = (c, x, y) => cx.drawImage(c, snap(x), snap(y));
   // Characters are placed by their feet: x is the column `mid` of the drawing, y the ground they stand on.
-  const snap = v => Math.round(v * K) / K;
   const stand = (c, x, y, mid = c.width / 2) => cx.drawImage(c, snap(x - mid * S), snap(y - (c.height - 1) * S), c.width * S, c.height * S);
-  const photo = (c, x, y) => cx.drawImage(c, Math.round(x), Math.round(y), w.M, w.M);
+  const photo = (i, x, y, alpha = 1) => {
+    if (!i) return;
+    const seen = y < Y && y + w.M > -up;
+    i.style.visibility = seen ? 'visible' : 'hidden';
+    if (seen) { i.style.transform = `translate3d(${snap(x) * P}px, ${(snap(y) + up) * P}px, 0)`; i.style.opacity = alpha; }
+  };
   const ground = G - cam, edge = B - cam;
   const inside = (top, bottom, paint) => {
-    if (bottom <= 0 || top >= H) return;
-    cx.save(); cx.beginPath(); cx.rect(0, Math.round(top), W, Math.round(bottom - top)); cx.clip(); paint(); cx.restore();
+    if (bottom <= -up || top >= Y) return;
+    cx.save(); cx.beginPath(); cx.rect(0, snap(top), W, snap(bottom) - snap(top)); cx.clip(); paint(); cx.restore();
   };
 
-  if (ground > 0) {
-    img(w.sky, 0, still ? 0 : -clamp(cam / G) * H * .4);
+  front.clearRect(0, -up, W, Y);
+  cx = behind;
+  if (ground <= -up && w.moon) w.moon.style.visibility = 'hidden';
+  if (ground > -up) {
+    img(w.sky, 0, -w.lift - (still ? 0 : clamp(cam / G) * H * .4));
     for (const [x, y, s, k] of w.stars) if ((t + k) % 40 > 3) r(x + drift(.1), y - cam * speed(.1), s, s, k > 30 ? C.lilac : C.pale);
     w.clouds.forEach((c, i) => img(c.c, (c.x + t * .12 * (1 + i % 3)) % (W + 80) - 75 + drift(.3), c.y - cam * speed(.38 + i % 3 * .08)));
     const [mx, my] = w.moonAt, y = my - cam * speed(.3);
@@ -291,6 +317,7 @@ function draw() {
     }
     img(w.halo, mx - w.halo.width / 2, y - w.halo.height / 2);
     photo(w.moon, mx - w.M / 2 + drift(.15), y - w.M / 2);
+    cx = front;
     const glow = clamp((cam - H * .35) / (G - H * 1.2)) * 6;
     for (const c of w.city) {
       const top = H + (G - H - cam) * speed(c.s) - c.base.height, x = -12 + drift(c.s);
@@ -304,11 +331,11 @@ function draw() {
     }
     // Power lines and birds, closest to the viewer.
     const line = H * .75 + (G - H * 1.35 - cam) * speed(1.35);
-    if (line > -40 && line < H + 40) for (let k = 0; k < 3; k++) {
+    if (line > -40 - up && line < H + 40) for (let k = 0; k < 3; k++) {
       for (let x = 0; x < W; x++) r(x, line + k * 7 + ((x / W - .5) ** 2) * -46 + 12, 1, 1, C.n0);
       const bx = W * (.2 + k * .27), by = line + k * 7 + ((bx / W - .5) ** 2) * -46 + 12;
       if (k === 1) {
-        const sx = W * (wide ? .34 : .24), sy = line + 7 + ((sx / W - .5) ** 2) * -46 + 12, drop = 16 + Math.sin(t / 9) * 5, sway = Math.sin(t / 7) * 2;
+        const sx = W * (wide ? .34 : .74), sy = line + 7 + ((sx / W - .5) ** 2) * -46 + 12, drop = 16 + Math.sin(t / 9) * 5, sway = Math.sin(t / 7) * 2;
         for (let i = 0; i < drop; i++) r(sx + sway * i / drop, sy + i, 1, 1, C.pale);
         stand(SPIDER, sx + sway, sy + drop + 17 * S);
       }
@@ -316,12 +343,13 @@ function draw() {
     }
   }
 
+  cx = front;
   inside(ground, edge, () => {
-    img(w.back, -12 + drift(.3), ground * speed(.5) + (still ? 0 : -1));
-    img(w.mid, -12 + drift(.6), still ? ground : ground * .75);
+    img(w.back, -12 + drift(.3), (ground + up) * speed(.5) - up - (still ? 0 : 1));
+    img(w.mid, -12 + drift(.6), (ground + up) * speed(.75) - up);
     img(w.front, -12, ground);
     img(w.under, 0, ground);
-    for (const [x, y, s] of w.dust) r(x + Math.sin(t / 20 + y) * 3, (((y - cam * speed(s) + t * .15) % H) + H) % H, s > 1.3 ? 2 : 1, s > 1.3 ? 2 : 1, s > 1 ? C.v2 : '#3a2380');
+    for (const [x, y, s] of w.dust) r(x + Math.sin(t / 20 + y) * 3, (((y * Y / H - cam * speed(s) + t * .15) % Y) + Y) % Y - up, s > 1.3 ? 2 : 1, s > 1.3 ? 2 : 1, s > 1 ? C.v2 : '#3a2380');
     const jump = Math.abs(Math.sin(t / 5)) * 12;
     stand(HULK, w.hulk[0], ground + w.hulk[1] - jump);
     if (jump < 2.5 && !still) for (const s of [-1, 1]) r(w.hulk[0] + s * 17 - 1, ground + w.hulk[1] - 3 - t % 3, 3, 2, C.pcb2);
@@ -337,7 +365,7 @@ function draw() {
     if (t % 6 < 3) { r(x + rw * .5 + 6, ry + 40, 2, 2, C.pale); r(x + rw * .5 + 8, ry + 38, 1, 1, C.amber); }
     for (let i = 0; i < 4; i++) r(x + rw * .5 + 6 + Math.sin(i + t / 5) * 2, ry + 36 - i * 4 - t % 4, 1, 1, '#8d7fb5');
   });
-  if (ground > 0 && ground < H + 20) {
+  if (ground > -up && ground < Y + 20) {
     for (const f of [.12, .84]) { r(W * f, ground - 34, 1, 34, C.v1); r(W * f, ground - 34, 7, 1, C.v1); r(W * f + 5, ground - 33, 3, 2, C.amber); }
     const go = still ? 1 : ease(clamp((H * 1.02 - ground) / (H * .5)));
     img(AUTO, mix(W + 10, W * .5 + 32, go), ground - 13);
@@ -346,22 +374,25 @@ function draw() {
   // The board. `power` is the radius the current has reached since the chip landed.
   const down = still || cam >= w.land, power = still ? 1e4 : Math.max(0, cam - w.land) * 2.1;
   const fy = F.y - cam;
-  const face = () => photo(w.face, w.faceAt[0] - w.M / 2, w.faceAt[1] - cam - w.M / 2);
-  if (edge < H) {
-    img(w.dim, 0, edge);
-    cx.globalAlpha = .35; face(); cx.globalAlpha = 1;
+  // Once the ring has left the screen there is nothing to clip and nothing to draw.
+  const all = power > W + H * 2.5, [ax, ay] = w.faceAt;
+  photo(w.face, ax - w.M / 2, ay - cam - w.M / 2, mix(.35, 1, clamp((power - Math.hypot(ax - F.x, ay - F.y)) / w.M + .5)));
+  if (edge < Y) {
+    cx = behind;
+    if (!all) img(w.dim, 0, edge);
     if (power) {
-      cx.save(); cx.beginPath(); cx.arc(F.x, fy, power, 0, 7); cx.clip();
-      img(w.lit, 0, edge); cx.restore();
+      if (!all) { cx.save(); cx.beginPath(); cx.arc(F.x, fy, power, 0, 7); cx.clip(); }
+      img(w.lit, 0, edge);
+      if (!all) cx.restore();
       if (!still) {
-        for (let a = 0; a < 6.284; a += 1 / Math.max(power, 1)) { const x = F.x + Math.cos(a) * power, y = fy + Math.sin(a) * power; if (x > -3 && x < W && y > -3 && y < H) r(x - 1, y - 1, 3, 3, C.pale); }
+        if (!all) for (let a = 0; a < 6.284; a += 1 / Math.max(power, 1)) { const x = F.x + Math.cos(a) * power, y = fy + Math.sin(a) * power; if (x > -3 && x < W && y > -3 && y < H) r(x - 1, y - 1, 3, 3, C.pale); }
         w.traces.forEach((p, i) => { for (let k = 0; k < 2; k++) { const [x, y] = p[(t * 3 + i * 37 + k * 90) % p.length]; if (Math.hypot(x - F.x, y + B - F.y) < power) r(x - 1, y + edge - 1, 3, 3, C.pale); } });
       }
-      cx.save(); cx.beginPath(); cx.arc(F.x, fy, power, 0, 7); cx.clip(); face(); cx.restore();
     }
+    cx = front;
     for (const p of w.parts) {
       const y = p.y - cam;
-      if (y < -40 || y > H + 40) continue;
+      if (y < -40 - up || y > Y + 40) continue;
       const on = Math.hypot(p.x - F.x, p.y - F.y) < power;
       const ox = still ? 0 : (p.x + p.w / 2 - W / 2) / W * p.z * 1.1 + look * p.z * .8, oy = still ? -p.z / 2 : (y - H * .5) / H * p.z * 1.8;
       r(p.x - 2, y + 2, p.w + 4, p.h - 4, on ? C.amber : '#4a3020');
@@ -375,7 +406,7 @@ function draw() {
 
   // Solid ground under the footer, so a bouncing scroll never shows the board beneath it.
   const floor = w.floor - cam;
-  if (floor < H) { r(0, floor, W, H - floor + 1, C.n0); r(0, floor, W, 1, C.violet); }
+  if (floor < Y) { r(0, floor, W, Y - floor + 1, C.n0); r(0, floor, W, 1, C.violet); }
 
   // The falling chip. It holds its place on screen until the footprint rises to meet it.
   let x = F.x, y = fy;
@@ -409,7 +440,7 @@ reduce.addEventListener('change', wake);
 let size = '', timer;
 const resized = () => {
   // Phones resize as the address bar hides; only rebuild when the scenery would really be wrong.
-  const now = `${cv.clientWidth}x${cv.clientHeight}x${root.scrollHeight}x${devicePixelRatio}`;
+  const now = `${view.clientWidth}x${view.clientHeight}x${root.scrollHeight}`;
   if (now !== size) { size = now; clearTimeout(timer); timer = setTimeout(build, 60); }
 };
 new ResizeObserver(resized).observe(document.body);

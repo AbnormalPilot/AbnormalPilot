@@ -4,6 +4,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const cv = document.createElement('canvas'), cx = cv.getContext('2d');
 cv.className = 'fx';
 cv.setAttribute('aria-hidden', 'true');
+cv.hidden = true;
 document.body.append(cv);
 
 let bits = [], rings = [], wipe = null, busy = false, frame = 0, last = 0, W = 0, H = 0;
@@ -11,6 +12,7 @@ const px = (x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(Math.round(x), Mat
 
 function start() {
   if (frame) return;
+  cv.hidden = false;
   const w = Math.ceil(innerWidth / P), h = Math.ceil(innerHeight / P);
   if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; }
   last = performance.now();
@@ -56,7 +58,7 @@ function draw(now) {
     if (b.life > .3 || Math.random() > .4) px(b.x, b.y, b.size, b.size, b.c);
   }
   frame = wipe || rings.length || bits.length ? requestAnimationFrame(draw) : 0;
-  if (!frame) cx.clearRect(0, 0, W, H);
+  cv.hidden = !frame; // an idle full-screen layer still costs the GPU
 }
 
 function open(url) {
