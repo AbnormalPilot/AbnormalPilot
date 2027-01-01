@@ -14,6 +14,7 @@
 <a href="https://www.instagram.com/abnormal.pilot/"><img src="readme/instagram.png" height="40" alt="Instagram"></a>
 <a href="https://www.linkedin.com/in/himanshuportfolio/"><img src="readme/linkedin.png" height="40" alt="LinkedIn"></a>
 <a href="mailto:himanshu@qbitio.com"><img src="readme/email.png" height="40" alt="Email me"></a>
+<a href="https://buymeacoffee.com/abnormalpilot"><img src="readme/coffee.png" height="40" alt="Buy me a coffee"></a>
 
 </div>
 
