@@ -64,6 +64,8 @@ svg { width: 1.375rem; height: 1.375rem; fill: currentColor; }
 .btn { display: inline-flex; align-items: center; min-height: 2.6rem; padding-inline: var(--space-md); background: var(--color-accent); color: var(--color-accent-ink); font: 500 1.375rem/1 var(--font-display); text-decoration: none; white-space: nowrap; box-shadow: 0 calc(-1 * var(--px)) var(--color-accent), 0 var(--px) var(--color-accent-2), calc(-1 * var(--px)) 0 var(--color-accent), var(--px) 0 var(--color-accent); }
 .btn { position: relative; touch-action: manipulation; }
 .btn:active { color: var(--color-accent-ink); transform: translateY(var(--px)); }
+.btn.alt { gap: var(--space-sm); background: var(--color-paper); box-shadow: 0 calc(-1 * var(--px)) var(--color-accent), 0 var(--px) var(--color-accent), calc(-1 * var(--px)) 0 var(--color-accent), var(--px) 0 var(--color-accent); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-md); }
 
 /* On hover the button becomes a chip: pins snap out of both edges and a light sweeps across. */
 .btn::before, .btn::after { content: ""; position: absolute; pointer-events: none; }
@@ -106,6 +108,13 @@ footer a { display: inline-flex; align-items: center; padding-inline: var(--spac
   .js .right { align-self: end; }
 }
 @media (max-width: 26rem) { header { font-size: 0.875rem; } header nav a { width: 2rem; } }
+/* Both hero buttons stay on one row, so neither covers the portrait below. */
+@media (max-width: 40rem) {
+  .row { gap: 1rem; }
+  .row .btn { padding-inline: var(--space-sm); font-size: min(5vw, 1.375rem); }
+  .row .alt { flex-direction: row-reverse; }
+  .full { display: none; }
+}
 @media (max-width: 59.99rem) {
   h1 { font-size: min(16.5vw, 16svh); text-shadow: var(--px) var(--px) var(--color-accent); }
   .js #sky { min-height: 100vh; justify-content: start; padding-top: 12svh; }
